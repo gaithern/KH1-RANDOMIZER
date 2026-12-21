@@ -13,6 +13,7 @@ local augment_shockwave = require("augment_shockwave")
 local augment_ward = require("augment_ward")
 local augment_hunt = require("augment_hunt")
 local augment_meteor = require("augment_meteor")
+local augment_champions = require("augment_champions")
 
 local NO_AUGMENT = 0
 local NOT_PAUSED = 0
@@ -139,6 +140,8 @@ local GHOSTLY_ALPHA = 0.35
 local SWIFT_ANIMATION_SPEED = 2.0
 local SWIFT_EXTRA_GROUND_SPEED = 1.0
 local FORTIFIED_HP_MULTIPLIER = 2
+local CHAMPION_HP_MULTIPLIER = 8
+local CHAMPION_DAMAGE_MULTIPLIER = 2.0
 local MIGHTY_DAMAGE_MULTIPLIER = 2.0
 local DRAINING_MP = 1
 local LEECHING_HEALED_PART = 1.0
@@ -198,6 +201,34 @@ local function augment_of_character(character_id)
     return augment
 end
 
+local function is_regular_enemy(actor)
+    if not kh1_lua_library.is_enemy(actor) then
+        return false
+    end
+    local character_id = kh1_lua_library.character_id_of(actor)
+    if character_id == nil then
+        return false
+    end
+    if character_id == LOCK_ID or character_id == SHOCK_ID or character_id == BARREL_ID then
+        return true
+    end
+    return character_id >= FIRST_REGULAR_ENEMY_ID and character_id <= LAST_REGULAR_ENEMY_ID
+end
+
+local function is_champion(actor)
+    return is_regular_enemy(actor) and augment_champions.is_champion(actor)
+end
+
+local function can_be_champion(actor)
+    if not is_regular_enemy(actor) then
+        return false
+    end
+    if kh1_lua_library.hp_of(actor) <= 0 then
+        return false
+    end
+    return augment_of_character(kh1_lua_library.character_id_of(actor)) ~= NO_AUGMENT
+end
+
 local function vengeance_augment_of(actor)
     local tag = kh1_lua_library.actor_tag_of(actor)
     if tag == VENGEANCE_MIGHTY_TAG then
@@ -213,21 +244,14 @@ local function augment_of(actor)
     if vengeance_augment ~= NO_AUGMENT then
         return vengeance_augment
     end
-    return augment_of_character(kh1_lua_library.character_id_of(actor))
-end
-
-local function is_regular_enemy(actor)
-    if not kh1_lua_library.is_enemy(actor) then
-        return false
+    local augment = augment_of_character(kh1_lua_library.character_id_of(actor))
+    if augment == NO_AUGMENT then
+        return NO_AUGMENT
     end
-    local character_id = kh1_lua_library.character_id_of(actor)
-    if character_id == nil then
-        return false
+    if is_regular_enemy(actor) and not augment_champions.is_champion(actor) then
+        return NO_AUGMENT
     end
-    if character_id == LOCK_ID or character_id == SHOCK_ID or character_id == BARREL_ID then
-        return true
-    end
-    return character_id >= FIRST_REGULAR_ENEMY_ID and character_id <= LAST_REGULAR_ENEMY_ID
+    return augment
 end
 
 local function for_each_other_enemy(defeated_enemy, action)
@@ -258,6 +282,9 @@ local function apply_stats_once(actor, augment)
     local tag = kh1_lua_library.actor_tag_of(actor)
     if tag == APPLIED_TAG or tag == VENGEANCE_MIGHTY_TAG or tag == VENGEANCE_SWIFT_TAG then
         return
+    end
+    if is_champion(actor) then
+        kh1_lua_library.multiply_max_hp(actor, CHAMPION_HP_MULTIPLIER)
     end
     if augment == FORTIFIED then
         kh1_lua_library.multiply_max_hp(actor, FORTIFIED_HP_MULTIPLIER)
@@ -321,6 +348,9 @@ local function multiply_hit_damage(hit_record, multiplier)
 end
 
 local function on_sora_hit(enemy, attack, hit_record)
+    if is_champion(enemy) then
+        multiply_hit_damage(hit_record, CHAMPION_DAMAGE_MULTIPLIER)
+    end
     local augment = augment_of(enemy)
     if augment == MIGHTY then
         multiply_hit_damage(hit_record, MIGHTY_DAMAGE_MULTIPLIER)
@@ -394,7 +424,13 @@ local function on_enemy_killed(enemy)
 end
 
 local function is_unflinching(actor)
-    return kh1_lua_library.is_enemy(actor) and augment_of(actor) == UNFLINCHING
+    if not kh1_lua_library.is_enemy(actor) then
+        return false
+    end
+    if is_champion(actor) then
+        return true
+    end
+    return augment_of(actor) == UNFLINCHING
 end
 
 local function label_of(actor)
@@ -503,6 +539,7 @@ local function show_range_ring(actor, augment)
 end
 
 local function update_enemies()
+    augment_champions.update_champions(can_be_champion)
     augment_blink.update_blinks()
     local sora_is_near_frostbite = false
     local storming_enemy = 0

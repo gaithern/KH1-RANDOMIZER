@@ -7,6 +7,7 @@ local RING_COLOR = kh1_lua_library.floor_ring_color(20, 60, 120)
 local RING_RADIUS = 200.0
 local RING_HEIGHT = 0.5
 local RING_SPEED = 3.0
+local REACH_HEIGHT = 100.0
 
 local hunt = nil
 
@@ -31,6 +32,7 @@ local function start_hunt(owner)
     new_hunt.owner = owner
     new_hunt.sora = sora
     new_hunt.ring = nil
+    new_hunt.ring_y = 0.0
     send_ring_home(new_hunt)
     hunt = new_hunt
 end
@@ -62,6 +64,7 @@ end
 
 local function show_ring(current_hunt)
     local floor_y = kh1_lua_library.ground_height_under(current_hunt.sora)
+    current_hunt.ring_y = floor_y
     local ring = current_hunt.ring
     if ring == nil or not kh1_lua_library.floor_ring_is_alive(ring) then
         current_hunt.ring = kh1_lua_library.start_floor_ring(RING_COLOR, current_hunt.ring_x, floor_y, current_hunt.ring_z, RING_RADIUS, RING_HEIGHT)
@@ -72,6 +75,10 @@ end
 
 local function sora_is_in_ring(current_hunt)
     local sora_x, sora_y, sora_z = kh1_lua_library.actor_position(current_hunt.sora)
+    local height_from_ring = math.abs(sora_y - current_hunt.ring_y)
+    if height_from_ring > REACH_HEIGHT then
+        return false
+    end
     local distance = flat_distance(sora_x, sora_z, current_hunt.ring_x, current_hunt.ring_z)
     return distance <= RING_RADIUS
 end
