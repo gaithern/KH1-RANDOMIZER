@@ -25,13 +25,10 @@ local SHOCK_ID = 525
 local BARREL_ID = 526
 
 local APPLIED_TAG = 0x41554731
-local VENGEANCE_MIGHTY_TAG = 0x4155474D
-local VENGEANCE_SWIFT_TAG = 0x41554753
 
 local FORTIFIED = 1
 local MIGHTY = 2
 local SWIFT = 3
-local UNFLINCHING = 4
 local GHOSTLY = 5
 local TINY = 6
 local FROSTBITE = 7
@@ -44,7 +41,6 @@ local VENGEFUL = 14
 local THORNS = 15
 local BLINKING = 16
 local STORMING = 19
-local ELECTRIFIED = 20
 local CHARGED = 21
 local SCORCHING = 22
 local TEMPEST = 23
@@ -58,7 +54,6 @@ local AUGMENTS_BY_NAME = {
     fortified = FORTIFIED,
     mighty = MIGHTY,
     swift = SWIFT,
-    unflinching = UNFLINCHING,
     ghostly = GHOSTLY,
     tiny = TINY,
     frostbite = FROSTBITE,
@@ -71,7 +66,6 @@ local AUGMENTS_BY_NAME = {
     thorns = THORNS,
     blinking = BLINKING,
     storming = STORMING,
-    electrified = ELECTRIFIED,
     charged = CHARGED,
     scorching = SCORCHING,
     tempest = TEMPEST,
@@ -85,7 +79,6 @@ local AUGMENTS_BY_NAME = {
 local COLORS = {
     [MIGHTY] = { 1.0, 0.3, 0.3 },
     [SWIFT] = { 0.4, 0.6, 1.0 },
-    [UNFLINCHING] = { 0.45, 0.45, 0.45 },
     [FROSTBITE] = { 0.3, 1.2, 1.99 },
     [VENOMOUS] = { 0.4, 1.0, 0.4 },
     [BURSTING] = { 0.8, 0.4, 1.0 },
@@ -96,7 +89,6 @@ local COLORS = {
     [THORNS] = { 0.6, 0.7, 0.2 },
     [BLINKING] = { 0.7, 0.3, 1.6 },
     [STORMING] = { 1.6, 1.5, 0.3 },
-    [ELECTRIFIED] = { 1.5, 1.5, 1.0 },
     [CHARGED] = { 1.2, 1.6, 0.5 },
     [SCORCHING] = { 1.9, 0.9, 0.3 },
     [TEMPEST] = { 1.9, 1.8, 0.2 },
@@ -107,7 +99,6 @@ local LABELS = {
     [FORTIFIED] = { text = "Fortified", color = 0x8030A0FF },
     [MIGHTY] = { text = "Mighty", color = 0x803030FF },
     [SWIFT] = { text = "Swift", color = 0x80FFA060 },
-    [UNFLINCHING] = { text = "Unflinching", color = 0x80A0A0A0 },
     [GHOSTLY] = { text = "Ghostly", color = 0x80FFD0D0 },
     [TINY] = { text = "Tiny", color = 0x80D090FF },
     [FROSTBITE] = { text = "Frostbite", color = 0x80FFC050 },
@@ -120,7 +111,6 @@ local LABELS = {
     [THORNS] = { text = "Thorns", color = 0x8050D0B0 },
     [BLINKING] = { text = "Blinking", color = 0x80FF70B0 },
     [STORMING] = { text = "Storming", color = 0x8040E0FF },
-    [ELECTRIFIED] = { text = "Electrified", color = 0x80A0FFFF },
     [CHARGED] = { text = "Charged", color = 0x8050FFC0 },
     [SCORCHING] = { text = "Scorching", color = 0x803090FF },
     [TEMPEST] = { text = "Tempest", color = 0x8000D0FF },
@@ -140,13 +130,17 @@ local GHOSTLY_ALPHA = 0.35
 local SWIFT_ANIMATION_SPEED = 2.0
 local SWIFT_EXTRA_GROUND_SPEED = 1.0
 local FORTIFIED_HP_MULTIPLIER = 2
-local CHAMPION_HP_MULTIPLIER = 8
+local CHAMPION_BASE_HP = 300
+local CHAMPION_HP_MULTIPLIER = 2
 local CHAMPION_DAMAGE_MULTIPLIER = 2.0
+local CHAMPION_GRAVITY_RESISTANCE = 0.04
+local CHAMPION_STOP_RESISTANCE = 0.0
 local MIGHTY_DAMAGE_MULTIPLIER = 2.0
 local DRAINING_MP = 1
 local LEECHING_HEALED_PART = 1.0
-local BURSTING_RANGE = 400.0
-local SANGUINE_HEALED_PART = 1.0
+local SANGUINE_RANGE = 400.0
+local SANGUINE_HEALED_PART = 0.1
+local FRAMES_BETWEEN_SANGUINE_HEALS = 30.0
 local THORNS_DAMAGE = 1
 local THORNS_RANGE = 400.0
 local BLINKING_DISTANCE = 800.0
@@ -156,18 +150,15 @@ local FRAMES_BETWEEN_TEMPEST_STRIKES = 45.0
 local FRAMES_BETWEEN_SHOCKWAVES = 90.0
 local ENRAGED_TINT = { 1.0, 0.3, 0.3 }
 local FRAMES_BETWEEN_METEORS = 120.0
-local CHARGED_RANGE = 400.0
 
 local RING_COLORS = {
     [FROSTBITE] = kh1_lua_library.floor_ring_color(20, 60, 120),
-    [BURSTING] = kh1_lua_library.floor_ring_color(80, 25, 110),
-    [CHARGED] = kh1_lua_library.floor_ring_color(100, 110, 20),
+    [SANGUINE] = kh1_lua_library.floor_ring_color(110, 15, 15),
 }
 
 local RING_RADII = {
     [FROSTBITE] = FROSTBITE_RANGE,
-    [BURSTING] = BURSTING_RANGE,
-    [CHARGED] = CHARGED_RANGE,
+    [SANGUINE] = SANGUINE_RANGE,
 }
 
 local augments_by_character = {}
@@ -176,6 +167,7 @@ local frames_until_storm_strike = FRAMES_BETWEEN_STORM_STRIKES
 local frames_until_tempest_strike = FRAMES_BETWEEN_TEMPEST_STRIKES
 local frames_until_shockwave = FRAMES_BETWEEN_SHOCKWAVES
 local frames_until_meteor = FRAMES_BETWEEN_METEORS
+local frames_until_sanguine_heal = FRAMES_BETWEEN_SANGUINE_HEALS
 
 local function set_enemy_augment(character_id, augment_name)
     local augment = AUGMENTS_BY_NAME[augment_name]
@@ -201,11 +193,7 @@ local function augment_of_character(character_id)
     return augment
 end
 
-local function is_regular_enemy(actor)
-    if not kh1_lua_library.is_enemy(actor) then
-        return false
-    end
-    local character_id = kh1_lua_library.character_id_of(actor)
+local function is_regular_character(character_id)
     if character_id == nil then
         return false
     end
@@ -215,41 +203,74 @@ local function is_regular_enemy(actor)
     return character_id >= FIRST_REGULAR_ENEMY_ID and character_id <= LAST_REGULAR_ENEMY_ID
 end
 
+local function is_regular_enemy(actor)
+    if not kh1_lua_library.is_enemy(actor) then
+        return false
+    end
+    return is_regular_character(kh1_lua_library.character_id_of(actor))
+end
+
 local function is_champion(actor)
     return is_regular_enemy(actor) and augment_champions.is_champion(actor)
 end
 
-local function can_be_champion(actor)
+local function is_living_regular_enemy(actor)
     if not is_regular_enemy(actor) then
         return false
     end
-    if kh1_lua_library.hp_of(actor) <= 0 then
+    return kh1_lua_library.hp_of(actor) > 0
+end
+
+local function can_be_champion(actor)
+    if not is_living_regular_enemy(actor) then
         return false
     end
     return augment_of_character(kh1_lua_library.character_id_of(actor)) ~= NO_AUGMENT
 end
 
-local function vengeance_augment_of(actor)
-    local tag = kh1_lua_library.actor_tag_of(actor)
-    if tag == VENGEANCE_MIGHTY_TAG then
-        return MIGHTY
-    elseif tag == VENGEANCE_SWIFT_TAG then
-        return SWIFT
+local function needs_other_enemies(augment)
+    return augment == SANGUINE or augment == BURSTING
+end
+
+local function solo_augment_choices()
+    local is_choice = {}
+    for character_id, augment in pairs(augments_by_character) do
+        if is_regular_character(character_id) and not needs_other_enemies(augment) then
+            is_choice[augment] = true
+        end
     end
-    return NO_AUGMENT
+    local choices = {}
+    for augment, _ in pairs(is_choice) do
+        choices[#choices + 1] = augment
+    end
+    table.sort(choices)
+    return choices
+end
+
+local function replacement_augment_for(actor)
+    local replacement = augment_champions.replacement_augment_of(actor)
+    if replacement ~= nil then
+        return replacement
+    end
+    local choices = solo_augment_choices()
+    replacement = NO_AUGMENT
+    if #choices > 0 then
+        replacement = choices[math.random(#choices)]
+    end
+    augment_champions.set_replacement_augment(actor, replacement)
+    return replacement
 end
 
 local function augment_of(actor)
-    local vengeance_augment = vengeance_augment_of(actor)
-    if vengeance_augment ~= NO_AUGMENT then
-        return vengeance_augment
-    end
     local augment = augment_of_character(kh1_lua_library.character_id_of(actor))
     if augment == NO_AUGMENT then
         return NO_AUGMENT
     end
     if is_regular_enemy(actor) and not augment_champions.is_champion(actor) then
         return NO_AUGMENT
+    end
+    if needs_other_enemies(augment) and augment_champions.is_solo_champion(actor) then
+        return replacement_augment_for(actor)
     end
     return augment
 end
@@ -280,11 +301,12 @@ local function apply_stats_once(actor, augment)
         return
     end
     local tag = kh1_lua_library.actor_tag_of(actor)
-    if tag == APPLIED_TAG or tag == VENGEANCE_MIGHTY_TAG or tag == VENGEANCE_SWIFT_TAG then
+    if tag == APPLIED_TAG then
         return
     end
     if is_champion(actor) then
-        kh1_lua_library.multiply_max_hp(actor, CHAMPION_HP_MULTIPLIER)
+        local champion_max_hp = CHAMPION_BASE_HP + kh1_lua_library.max_hp_of(actor) * CHAMPION_HP_MULTIPLIER
+        kh1_lua_library.set_max_hp(actor, champion_max_hp)
     end
     if augment == FORTIFIED then
         kh1_lua_library.multiply_max_hp(actor, FORTIFIED_HP_MULTIPLIER)
@@ -301,6 +323,11 @@ local function apply_looks(actor, augment)
     if size ~= nil then
         kh1_lua_library.set_actor_size(actor, size)
     end
+end
+
+local function harden_champion(actor)
+    kh1_lua_library.set_actor_resistance(actor, kh1_lua_library.ELEMENT_PERCENT_HP, CHAMPION_GRAVITY_RESISTANCE)
+    kh1_lua_library.set_actor_resistance(actor, kh1_lua_library.ELEMENT_STOP, CHAMPION_STOP_RESISTANCE)
 end
 
 local function make_ghostly(actor)
@@ -322,7 +349,7 @@ local function prepare_effects(augment)
         augment_storm.prepare_storm()
     elseif augment == METEOR then
         augment_meteor.prepare_meteor()
-    elseif augment == ELECTRIFIED or augment == CHARGED then
+    elseif augment == CHARGED then
         augment_shock.prepare_shock()
     end
 end
@@ -333,6 +360,17 @@ local function is_enraged(actor)
         return false
     end
     return hp * 2 <= kh1_lua_library.max_hp_of(actor)
+end
+
+local function is_last_one_standing(actor)
+    if kh1_lua_library.hp_of(actor) <= 0 then
+        return false
+    end
+    local others_alive = 0
+    for_each_other_enemy(actor, function(enemy)
+        others_alive = others_alive + 1
+    end)
+    return others_alive == 0
 end
 
 local function show_rage(actor)
@@ -347,14 +385,29 @@ local function multiply_hit_damage(hit_record, multiplier)
     end
 end
 
+local function a_charged_enemy_is_alive()
+    local found = false
+    kh1_lua_library.for_each_live_actor(function(actor)
+        if is_regular_enemy(actor) and kh1_lua_library.hp_of(actor) > 0 and augment_of(actor) == CHARGED then
+            found = true
+        end
+    end)
+    return found
+end
+
 local function on_sora_hit(enemy, attack, hit_record)
     if is_champion(enemy) then
         multiply_hit_damage(hit_record, CHAMPION_DAMAGE_MULTIPLIER)
+    end
+    if is_regular_enemy(enemy) and a_charged_enemy_is_alive() then
+        augment_shock.shock_sora()
     end
     local augment = augment_of(enemy)
     if augment == MIGHTY then
         multiply_hit_damage(hit_record, MIGHTY_DAMAGE_MULTIPLIER)
     elseif augment == ENRAGED and is_enraged(enemy) then
+        multiply_hit_damage(hit_record, MIGHTY_DAMAGE_MULTIPLIER)
+    elseif augment == VENGEFUL and is_last_one_standing(enemy) then
         multiply_hit_damage(hit_record, MIGHTY_DAMAGE_MULTIPLIER)
     elseif augment == VENOMOUS then
         augment_poison.poison_sora()
@@ -362,8 +415,6 @@ local function on_sora_hit(enemy, attack, hit_record)
         kh1_lua_library.drain_sora_mp(DRAINING_MP)
     elseif augment == LEECHING then
         heal_part_of_max_hp(enemy, LEECHING_HEALED_PART)
-    elseif augment == ELECTRIFIED then
-        augment_shock.shock_sora()
     elseif augment == SCORCHING then
         augment_burn.burn_sora()
     end
@@ -391,35 +442,22 @@ local function on_enemy_hit(enemy, attack, hit_record)
     end
 end
 
-local function heal_after_sanguine(enemy)
-    heal_part_of_max_hp(enemy, SANGUINE_HEALED_PART)
-end
-
-local function empower_after_vengeful(enemy)
-    local tag = VENGEANCE_MIGHTY_TAG
-    if math.random(2) == 2 then
-        tag = VENGEANCE_SWIFT_TAG
-    end
-    kh1_lua_library.set_actor_tag(enemy, tag)
+local function another_bursting_enemy_is_alive(defeated_enemy)
+    local found = false
+    for_each_other_enemy(defeated_enemy, function(enemy)
+        if augment_of(enemy) == BURSTING then
+            found = true
+        end
+    end)
+    return found
 end
 
 local function on_enemy_killed(enemy)
     if enemy == nil or enemy == 0 then
         return
     end
-    local augment = augment_of(enemy)
-    if augment == BURSTING then
-        if distance_to_sora(enemy) <= BURSTING_RANGE then
-            augment_poison.poison_sora()
-        end
-    elseif augment == CHARGED then
-        if distance_to_sora(enemy) <= CHARGED_RANGE then
-            augment_shock.shock_sora()
-        end
-    elseif augment == SANGUINE then
-        for_each_other_enemy(enemy, heal_after_sanguine)
-    elseif augment == VENGEFUL then
-        for_each_other_enemy(enemy, empower_after_vengeful)
+    if is_regular_enemy(enemy) and another_bursting_enemy_is_alive(enemy) then
+        augment_poison.poison_sora()
     end
 end
 
@@ -427,10 +465,7 @@ local function is_unflinching(actor)
     if not kh1_lua_library.is_enemy(actor) then
         return false
     end
-    if is_champion(actor) then
-        return true
-    end
-    return augment_of(actor) == UNFLINCHING
+    return is_champion(actor)
 end
 
 local function label_of(actor)
@@ -527,6 +562,29 @@ local function update_shockwave_timer(shockwave_enemy)
     end
 end
 
+local function heal_enemies_around(sanguine_enemy)
+    for_each_other_enemy(sanguine_enemy, function(enemy)
+        if kh1_lua_library.distance_between(sanguine_enemy, enemy) <= SANGUINE_RANGE then
+            heal_part_of_max_hp(enemy, SANGUINE_HEALED_PART)
+        end
+    end)
+end
+
+local function update_sanguine_heals(sanguine_enemies)
+    if #sanguine_enemies == 0 then
+        frames_until_sanguine_heal = FRAMES_BETWEEN_SANGUINE_HEALS
+        return
+    end
+    frames_until_sanguine_heal = frames_until_sanguine_heal - ReadFloat(textSpeed)
+    if frames_until_sanguine_heal > 0.0 then
+        return
+    end
+    frames_until_sanguine_heal = FRAMES_BETWEEN_SANGUINE_HEALS
+    for _, sanguine_enemy in ipairs(sanguine_enemies) do
+        heal_enemies_around(sanguine_enemy)
+    end
+end
+
 local function show_range_ring(actor, augment)
     local ring_color = RING_COLORS[augment]
     if ring_color == nil then
@@ -539,7 +597,7 @@ local function show_range_ring(actor, augment)
 end
 
 local function update_enemies()
-    augment_champions.update_champions(can_be_champion)
+    augment_champions.update_champions(can_be_champion, is_living_regular_enemy)
     augment_blink.update_blinks()
     local sora_is_near_frostbite = false
     local storming_enemy = 0
@@ -548,15 +606,19 @@ local function update_enemies()
     local warding_enemy = 0
     local hunting_enemy = 0
     local meteor_enemy = 0
+    local sanguine_enemies = {}
     kh1_lua_library.for_each_live_actor(function(actor)
         if not kh1_lua_library.is_enemy(actor) then
             return
         end
         local augment = augment_of(actor)
-        if augment == NO_AUGMENT then
+        if augment == NO_AUGMENT and not is_champion(actor) then
             return
         end
         apply_stats_once(actor, augment)
+        if is_champion(actor) then
+            harden_champion(actor)
+        end
         apply_looks(actor, augment)
         prepare_effects(augment)
         show_range_ring(actor, augment)
@@ -565,6 +627,8 @@ local function update_enemies()
         elseif augment == GHOSTLY then
             make_ghostly(actor)
         elseif augment == ENRAGED and is_enraged(actor) then
+            show_rage(actor)
+        elseif augment == VENGEFUL and is_last_one_standing(actor) then
             show_rage(actor)
         elseif augment == FROSTBITE and sora_is_in_aura_of(actor, FROSTBITE_RANGE) then
             sora_is_near_frostbite = true
@@ -580,6 +644,8 @@ local function update_enemies()
             hunting_enemy = actor
         elseif augment == METEOR and kh1_lua_library.hp_of(actor) > 0 then
             meteor_enemy = actor
+        elseif augment == SANGUINE and kh1_lua_library.hp_of(actor) > 0 then
+            sanguine_enemies[#sanguine_enemies + 1] = actor
         end
     end)
     augment_rings.stop_rings_not_shown()
@@ -594,6 +660,7 @@ local function update_enemies()
     update_shockwave_timer(shockwave_enemy)
     augment_ward.update_ward(warding_enemy)
     update_meteor_timer(meteor_enemy)
+    update_sanguine_heals(sanguine_enemies)
     augment_meteor.update_meteors()
     augment_shock.update_sora_shock()
     augment_burn.update_sora_burn()
