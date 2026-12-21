@@ -9,12 +9,19 @@ local augment_blink = require("augment_blink")
 local augment_frostbite = require("augment_frostbite")
 local augment_burn = require("augment_burn")
 local augment_rings = require("augment_rings")
+local augment_shockwave = require("augment_shockwave")
+local augment_ward = require("augment_ward")
+local augment_hunt = require("augment_hunt")
+local augment_meteor = require("augment_meteor")
 
 local NO_AUGMENT = 0
 local NOT_PAUSED = 0
 
 local FIRST_REGULAR_ENEMY_ID = 300
 local LAST_REGULAR_ENEMY_ID = 399
+local LOCK_ID = 524
+local SHOCK_ID = 525
+local BARREL_ID = 526
 
 local APPLIED_TAG = 0x41554731
 local VENGEANCE_MIGHTY_TAG = 0x4155474D
@@ -39,6 +46,12 @@ local STORMING = 19
 local ELECTRIFIED = 20
 local CHARGED = 21
 local SCORCHING = 22
+local TEMPEST = 23
+local SHOCKWAVE = 24
+local ENRAGED = 25
+local WARDING = 26
+local HUNTING = 27
+local METEOR = 28
 
 local AUGMENTS_BY_NAME = {
     fortified = FORTIFIED,
@@ -60,6 +73,12 @@ local AUGMENTS_BY_NAME = {
     electrified = ELECTRIFIED,
     charged = CHARGED,
     scorching = SCORCHING,
+    tempest = TEMPEST,
+    shockwave = SHOCKWAVE,
+    enraged = ENRAGED,
+    warding = WARDING,
+    hunting = HUNTING,
+    meteor = METEOR,
 }
 
 local COLORS = {
@@ -79,6 +98,8 @@ local COLORS = {
     [ELECTRIFIED] = { 1.5, 1.5, 1.0 },
     [CHARGED] = { 1.2, 1.6, 0.5 },
     [SCORCHING] = { 1.9, 0.9, 0.3 },
+    [TEMPEST] = { 1.9, 1.8, 0.2 },
+    [SHOCKWAVE] = { 1.8, 1.0, 0.4 },
 }
 
 local LABELS = {
@@ -101,6 +122,12 @@ local LABELS = {
     [ELECTRIFIED] = { text = "Electrified", color = 0x80A0FFFF },
     [CHARGED] = { text = "Charged", color = 0x8050FFC0 },
     [SCORCHING] = { text = "Scorching", color = 0x803090FF },
+    [TEMPEST] = { text = "Tempest", color = 0x8000D0FF },
+    [SHOCKWAVE] = { text = "Shockwave", color = 0x803080FF },
+    [ENRAGED] = { text = "Enraged", color = 0x802020FF },
+    [WARDING] = { text = "Warding", color = 0x80FFFF40 },
+    [HUNTING] = { text = "Hunting", color = 0x80FFA040 },
+    [METEOR] = { text = "Meteor", color = 0x802060FF },
 }
 
 local SIZES = {
@@ -115,14 +142,18 @@ local FORTIFIED_HP_MULTIPLIER = 2
 local MIGHTY_DAMAGE_MULTIPLIER = 2.0
 local DRAINING_MP = 1
 local LEECHING_HEALED_PART = 1.0
-local BURSTING_RANGE = 200.0
+local BURSTING_RANGE = 400.0
 local SANGUINE_HEALED_PART = 1.0
 local THORNS_DAMAGE = 1
 local THORNS_RANGE = 400.0
 local BLINKING_DISTANCE = 800.0
-local FROSTBITE_RANGE = 150.0
+local FROSTBITE_RANGE = 300.0
 local FRAMES_BETWEEN_STORM_STRIKES = 150.0
-local CHARGED_RANGE = 200.0
+local FRAMES_BETWEEN_TEMPEST_STRIKES = 45.0
+local FRAMES_BETWEEN_SHOCKWAVES = 90.0
+local ENRAGED_TINT = { 1.0, 0.3, 0.3 }
+local FRAMES_BETWEEN_METEORS = 120.0
+local CHARGED_RANGE = 400.0
 
 local RING_COLORS = {
     [FROSTBITE] = kh1_lua_library.floor_ring_color(20, 60, 120),
@@ -139,6 +170,9 @@ local RING_RADII = {
 local augments_by_character = {}
 local triggers_started = false
 local frames_until_storm_strike = FRAMES_BETWEEN_STORM_STRIKES
+local frames_until_tempest_strike = FRAMES_BETWEEN_TEMPEST_STRIKES
+local frames_until_shockwave = FRAMES_BETWEEN_SHOCKWAVES
+local frames_until_meteor = FRAMES_BETWEEN_METEORS
 
 local function set_enemy_augment(character_id, augment_name)
     local augment = AUGMENTS_BY_NAME[augment_name]
@@ -189,6 +223,9 @@ local function is_regular_enemy(actor)
     local character_id = kh1_lua_library.character_id_of(actor)
     if character_id == nil then
         return false
+    end
+    if character_id == LOCK_ID or character_id == SHOCK_ID or character_id == BARREL_ID then
+        return true
     end
     return character_id >= FIRST_REGULAR_ENEMY_ID and character_id <= LAST_REGULAR_ENEMY_ID
 end
@@ -250,15 +287,30 @@ local function speed_up(actor)
 end
 
 local function prepare_effects(augment)
-    if augment == FROSTBITE then
+    if augment == FROSTBITE or augment == HUNTING then
         augment_freeze.prepare_freeze()
     elseif augment == VENOMOUS or augment == BURSTING then
         augment_poison.prepare_poison()
-    elseif augment == STORMING then
+    elseif augment == STORMING or augment == TEMPEST then
         augment_storm.prepare_storm()
+    elseif augment == METEOR then
+        augment_meteor.prepare_meteor()
     elseif augment == ELECTRIFIED or augment == CHARGED then
         augment_shock.prepare_shock()
     end
+end
+
+local function is_enraged(actor)
+    local hp = kh1_lua_library.hp_of(actor)
+    if hp <= 0 then
+        return false
+    end
+    return hp * 2 <= kh1_lua_library.max_hp_of(actor)
+end
+
+local function show_rage(actor)
+    kh1_lua_library.set_actor_tint(actor, ENRAGED_TINT[1], ENRAGED_TINT[2], ENRAGED_TINT[3])
+    speed_up(actor)
 end
 
 local function multiply_hit_damage(hit_record, multiplier)
@@ -271,6 +323,8 @@ end
 local function on_sora_hit(enemy, attack, hit_record)
     local augment = augment_of(enemy)
     if augment == MIGHTY then
+        multiply_hit_damage(hit_record, MIGHTY_DAMAGE_MULTIPLIER)
+    elseif augment == ENRAGED and is_enraged(enemy) then
         multiply_hit_damage(hit_record, MIGHTY_DAMAGE_MULTIPLIER)
     elseif augment == VENOMOUS then
         augment_poison.poison_sora()
@@ -294,6 +348,10 @@ local function on_enemy_hit(enemy, attack, hit_record)
         return
     end
     local augment = augment_of(enemy)
+    if augment == WARDING and augment_ward.ward_protects(enemy) then
+        kh1_lua_library.set_hit_damage(hit_record, 0)
+        return
+    end
     if augment == THORNS then
         if distance_to_sora(enemy) <= THORNS_RANGE then
             kh1_lua_library.hurt_sora(THORNS_DAMAGE)
@@ -396,6 +454,43 @@ local function update_storm_strikes(storming_enemy)
     end
 end
 
+local function update_tempest_strikes(tempest_enemy)
+    if tempest_enemy == 0 then
+        return
+    end
+    frames_until_tempest_strike = frames_until_tempest_strike - ReadFloat(textSpeed)
+    if frames_until_tempest_strike <= 0.0 then
+        augment_storm.start_strike(tempest_enemy)
+        frames_until_tempest_strike = FRAMES_BETWEEN_TEMPEST_STRIKES
+    end
+end
+
+local function update_meteor_timer(meteor_enemy)
+    if meteor_enemy == 0 then
+        return
+    end
+    frames_until_meteor = frames_until_meteor - ReadFloat(textSpeed)
+    if frames_until_meteor > 0.0 then
+        return
+    end
+    if augment_meteor.call_meteors(meteor_enemy) then
+        frames_until_meteor = FRAMES_BETWEEN_METEORS
+    end
+end
+
+local function update_shockwave_timer(shockwave_enemy)
+    if shockwave_enemy == 0 then
+        return
+    end
+    frames_until_shockwave = frames_until_shockwave - ReadFloat(textSpeed)
+    if frames_until_shockwave > 0.0 then
+        return
+    end
+    if augment_shockwave.start_shockwave(shockwave_enemy) then
+        frames_until_shockwave = FRAMES_BETWEEN_SHOCKWAVES
+    end
+end
+
 local function show_range_ring(actor, augment)
     local ring_color = RING_COLORS[augment]
     if ring_color == nil then
@@ -411,6 +506,11 @@ local function update_enemies()
     augment_blink.update_blinks()
     local sora_is_near_frostbite = false
     local storming_enemy = 0
+    local tempest_enemy = 0
+    local shockwave_enemy = 0
+    local warding_enemy = 0
+    local hunting_enemy = 0
+    local meteor_enemy = 0
     kh1_lua_library.for_each_live_actor(function(actor)
         if not kh1_lua_library.is_enemy(actor) then
             return
@@ -427,16 +527,37 @@ local function update_enemies()
             speed_up(actor)
         elseif augment == GHOSTLY then
             make_ghostly(actor)
+        elseif augment == ENRAGED and is_enraged(actor) then
+            show_rage(actor)
         elseif augment == FROSTBITE and sora_is_in_aura_of(actor, FROSTBITE_RANGE) then
             sora_is_near_frostbite = true
         elseif augment == STORMING and kh1_lua_library.hp_of(actor) > 0 then
             storming_enemy = actor
+        elseif augment == TEMPEST and kh1_lua_library.hp_of(actor) > 0 then
+            tempest_enemy = actor
+        elseif augment == SHOCKWAVE and kh1_lua_library.hp_of(actor) > 0 then
+            shockwave_enemy = actor
+        elseif augment == WARDING and kh1_lua_library.hp_of(actor) > 0 then
+            warding_enemy = actor
+        elseif augment == HUNTING and kh1_lua_library.hp_of(actor) > 0 then
+            hunting_enemy = actor
+        elseif augment == METEOR and kh1_lua_library.hp_of(actor) > 0 then
+            meteor_enemy = actor
         end
     end)
     augment_rings.stop_rings_not_shown()
+    if augment_hunt.update_hunt(hunting_enemy) then
+        sora_is_near_frostbite = true
+    end
     augment_frostbite.update_sora_chill(sora_is_near_frostbite)
     augment_storm.update_storm()
     update_storm_strikes(storming_enemy)
+    update_tempest_strikes(tempest_enemy)
+    augment_shockwave.update_shockwave()
+    update_shockwave_timer(shockwave_enemy)
+    augment_ward.update_ward(warding_enemy)
+    update_meteor_timer(meteor_enemy)
+    augment_meteor.update_meteors()
     augment_shock.update_sora_shock()
     augment_burn.update_sora_burn()
 end

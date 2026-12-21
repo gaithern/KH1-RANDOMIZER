@@ -41,7 +41,7 @@ local PULSE_BLUE = 0.2
 
 local yellow_opera_effects = kh1_lua_library.effect_set(YELLOW_OPERA_MODEL_FILE, MODEL_BUFFER_SIZE)
 local effects_wanted = false
-local strike = nil
+local strikes = {}
 
 local function prepare_storm()
     effects_wanted = true
@@ -88,9 +88,6 @@ local function land_bolt(current_strike)
 end
 
 local function start_strike(owner)
-    if strike ~= nil then
-        return false
-    end
     local sora = kh1_lua_library.sora_actor()
     if sora == 0 then
         return false
@@ -104,32 +101,52 @@ local function start_strike(owner)
     new_strike.z = sora_z
     new_strike.frames_left = WARNING_FRAMES
     kh1_lua_library.spawn_effect_at_position(yellow_opera_effects, MARKER_EFFECT_ID, new_strike.x, new_strike.y - MARKER_HEIGHT, new_strike.z)
-    strike = new_strike
+    table.insert(strikes, new_strike)
     return true
 end
 
 local function strike_is_running()
-    return strike ~= nil
+    return #strikes > 0
+end
+
+local function pulse_sora_for_oldest_strike(sora)
+    local oldest_strike = strikes[1]
+    local frames_passed = WARNING_FRAMES - oldest_strike.frames_left
+    kh1_lua_library.pulse_actor_tint(sora, frames_passed, PULSE_FRAMES, PULSE_RED, PULSE_GREEN, PULSE_BLUE)
+end
+
+local function count_down_strike(current_strike)
+    current_strike.frames_left = current_strike.frames_left - ReadFloat(textSpeed)
+    if current_strike.frames_left <= 0.0 then
+        land_bolt(current_strike)
+        return true
+    end
+    return false
 end
 
 local function update_storm()
     load_wanted_effects()
-    local current_strike = strike
-    if current_strike == nil then
+    if #strikes == 0 then
         return
     end
     local sora = kh1_lua_library.sora_actor()
-    if sora ~= current_strike.sora then
-        strike = nil
+    if sora == 0 then
         return
     end
-    local frames_passed = WARNING_FRAMES - current_strike.frames_left
-    kh1_lua_library.pulse_actor_tint(sora, frames_passed, PULSE_FRAMES, PULSE_RED, PULSE_GREEN, PULSE_BLUE)
-    current_strike.frames_left = current_strike.frames_left - ReadFloat(textSpeed)
-    if current_strike.frames_left <= 0.0 then
+    local waiting_strikes = {}
+    for _, current_strike in ipairs(strikes) do
+        if current_strike.sora == sora then
+            local landed = count_down_strike(current_strike)
+            if not landed then
+                table.insert(waiting_strikes, current_strike)
+            end
+        end
+    end
+    strikes = waiting_strikes
+    if #strikes == 0 then
         kh1_lua_library.clear_actor_tint(sora)
-        land_bolt(current_strike)
-        strike = nil
+    else
+        pulse_sora_for_oldest_strike(sora)
     end
 end
 

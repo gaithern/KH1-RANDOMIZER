@@ -2,6 +2,8 @@
 
 local kh1_lua_library = require("kh1_lua_library")
 
+local RING_HEIGHT = 0.5
+
 local rings_by_enemy = {}
 local rings_shown_this_frame = {}
 
@@ -9,7 +11,7 @@ local function show_ring_under(enemy, color, radius)
     local x, y, z = kh1_lua_library.actor_position(enemy)
     local ring = rings_by_enemy[enemy]
     if ring == nil or not kh1_lua_library.floor_ring_is_alive(ring) then
-        ring = kh1_lua_library.start_floor_ring(color, x, y, z, radius)
+        ring = kh1_lua_library.start_floor_ring(color, x, y, z, radius, RING_HEIGHT)
     end
     if ring == nil then
         return

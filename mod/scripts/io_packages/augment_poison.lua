@@ -19,12 +19,18 @@ local frames_left = 0.0
 local frames_until_tick = 0.0
 local bubble_instance = 0
 local bubble_slot_handle = 0
+local poisoned_sora = 0
 
 local function prepare_poison()
     effects_wanted = true
 end
 
 local function poison_sora()
+    local sora = kh1_lua_library.sora_actor()
+    if sora == 0 then
+        return false
+    end
+    poisoned_sora = sora
     if frames_left <= 0.0 then
         frames_until_tick = FRAMES_BETWEEN_TICKS
     end
@@ -86,8 +92,11 @@ local function update_sora_poison()
     end
     local sora = kh1_lua_library.sora_actor()
     if sora == 0 then
+        return
+    end
+    if sora ~= poisoned_sora then
+        stop_bubble()
         frames_left = 0.0
-        forget_bubble()
         return
     end
     tick_poison(sora)

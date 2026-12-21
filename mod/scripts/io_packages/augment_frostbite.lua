@@ -3,8 +3,8 @@
 local kh1_lua_library = require("kh1_lua_library")
 local augment_freeze = require("augment_freeze")
 
-local NO_RESISTANCE_FRAMES_TO_FREEZE = 180.0
-local ONE_ACCESSORY_FRAMES_TO_FREEZE = 360.0
+local NO_RESISTANCE_FRAMES_TO_FREEZE = 60.0
+local ONE_ACCESSORY_FRAMES_TO_FREEZE = 120.0
 local NO_RESISTANCE_LOWEST_MULTIPLIER = 0.9
 local ONE_ACCESSORY_LOWEST_MULTIPLIER = 0.7
 local IMMUNE = 0.0
@@ -17,6 +17,7 @@ local FROZEN_BLUE = 1.6
 local NOT_CHILLED = 0.0
 
 local frames_chilled = NOT_CHILLED
+local chilled_sora = 0
 
 local function frames_to_freeze(sora)
     local blizzard_multiplier = kh1_lua_library.actor_resistance(sora, kh1_lua_library.ELEMENT_BLIZZARD)
@@ -68,8 +69,11 @@ end
 local function update_sora_chill(sora_is_near_frostbite)
     local sora = kh1_lua_library.sora_actor()
     if sora == 0 then
-        frames_chilled = NOT_CHILLED
         return
+    end
+    if sora ~= chilled_sora then
+        frames_chilled = NOT_CHILLED
+        chilled_sora = sora
     end
     if augment_freeze.sora_is_frozen() then
         return

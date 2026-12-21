@@ -20,6 +20,7 @@ local frames_left = 0.0
 local frames_burning = 0.0
 local frames_until_drain = FRAMES_BETWEEN_DRAINS
 local sora_was_dodge_rolling = false
+local burning_sora = 0
 
 local function burn_frames_for(sora)
     local fire_multiplier = kh1_lua_library.actor_resistance(sora, kh1_lua_library.ELEMENT_FIRE)
@@ -46,6 +47,7 @@ local function burn_sora()
         frames_until_drain = FRAMES_BETWEEN_DRAINS
         sora_was_dodge_rolling = kh1_lua_library.sora_is_untouchable()
     end
+    burning_sora = sora
     if burn_frames > frames_left then
         frames_left = burn_frames
     end
@@ -85,7 +87,10 @@ local function update_sora_burn()
     end
     local sora = kh1_lua_library.sora_actor()
     if sora == 0 then
-        put_out(sora)
+        return
+    end
+    if sora ~= burning_sora then
+        frames_left = 0.0
         return
     end
     shorten_burn_on_dodge_roll()

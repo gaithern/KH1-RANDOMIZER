@@ -17,6 +17,7 @@ local effects_wanted = false
 local frames_left = 0.0
 local ice_instance = 0
 local ice_slot_handle = 0
+local frozen_sora = 0
 
 local function prepare_freeze()
     effects_wanted = true
@@ -26,6 +27,11 @@ local function freeze_sora()
     if frames_left > 0.0 then
         return false
     end
+    local sora = kh1_lua_library.sora_actor()
+    if sora == 0 then
+        return false
+    end
+    frozen_sora = sora
     frames_left = FREEZE_FRAMES
     return true
 end
@@ -81,8 +87,12 @@ local function update_sora_freeze()
     end
     local sora = kh1_lua_library.sora_actor()
     if sora == 0 then
-        frames_left = 0.0
+        return
+    end
+    if sora ~= frozen_sora then
+        kh1_lua_library.stop_effect(ice_instance, ice_slot_handle)
         forget_ice()
+        frames_left = 0.0
         return
     end
     tick_freeze(sora)
