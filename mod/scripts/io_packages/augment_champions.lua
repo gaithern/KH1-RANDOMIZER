@@ -1,11 +1,18 @@
 ---@diagnostic disable: undefined-global
 
 local kh1_lua_library = require("kh1_lua_library")
+local augment_rolls = require("augment_rolls")
 
+local wave_seed = nil
 local champions_by_wave = {}
 local solo_waves = {}
-local replacements_by_wave = {}
-local champions_sora = 0
+local defeated_waves = {}
+local champions_world = -1
+local champions_room = -1
+
+local function set_wave_seed(new_wave_seed)
+    wave_seed = new_wave_seed
+end
 
 local function wave_key_of(actor)
     local group = kh1_lua_library.encounter_group_of(actor)
@@ -13,19 +20,22 @@ local function wave_key_of(actor)
     if group == nil or wave == nil then
         return nil
     end
-    return tostring(group) .. ":" .. tostring(wave)
+    return tostring(champions_world) .. ":" .. tostring(champions_room) .. ":" .. tostring(group) .. ":" .. tostring(wave)
+end
+
+local function forget_champions()
+    champions_by_wave = {}
+    solo_waves = {}
+    defeated_waves = {}
 end
 
 local function forget_champions_after_room_change()
-    local sora = kh1_lua_library.sora_actor()
-    if sora == 0 then
-        return
-    end
-    if sora ~= champions_sora then
-        champions_by_wave = {}
-        solo_waves = {}
-        replacements_by_wave = {}
-        champions_sora = sora
+    local world = kh1_lua_library.get_world()
+    local room = kh1_lua_library.get_room()
+    if world ~= champions_world or room ~= champions_room then
+        forget_champions()
+        champions_world = world
+        champions_room = room
     end
 end
 
@@ -52,12 +62,37 @@ local function members_of_rarest_species(candidates)
     return rarest
 end
 
+local function comes_first_in_room_file(actor, other_actor)
+    return kh1_lua_library.placement_record_of(actor) < kh1_lua_library.placement_record_of(other_actor)
+end
+
+local function pick_champion(key, candidates)
+    local rarest = members_of_rarest_species(candidates)
+    table.sort(rarest, comes_first_in_room_file)
+    local roll = augment_rolls.roll(wave_seed, key .. ":champion")
+    return rarest[roll % #rarest + 1]
+end
+
+local function forget_champions_that_left(live_actors)
+    for key, champion in pairs(champions_by_wave) do
+        if not live_actors[champion] and not defeated_waves[key] then
+            champions_by_wave[key] = nil
+            solo_waves[key] = nil
+        end
+    end
+end
+
 local function update_champions(can_be_champion, is_wave_member)
+    if wave_seed == nil then
+        return
+    end
     forget_champions_after_room_change()
+    local live_actors = {}
     local candidates_by_wave = {}
     local members_by_wave = {}
     local new_waves = {}
     kh1_lua_library.for_each_live_actor(function(actor)
+        live_actors[actor] = true
         if not is_wave_member(actor) then
             return
         end
@@ -81,9 +116,9 @@ local function update_champions(can_be_champion, is_wave_member)
         end
         candidates[#candidates + 1] = actor
     end)
+    forget_champions_that_left(live_actors)
     for _, key in ipairs(new_waves) do
-        local rarest = members_of_rarest_species(candidates_by_wave[key])
-        champions_by_wave[key] = rarest[math.random(#rarest)]
+        champions_by_wave[key] = pick_champion(key, candidates_by_wave[key])
         solo_waves[key] = members_by_wave[key] == 1
     end
 end
@@ -104,26 +139,26 @@ local function is_solo_champion(actor)
     return solo_waves[key] == true
 end
 
-local function replacement_augment_of(actor)
+local function augment_roll_of(actor)
     local key = wave_key_of(actor)
     if key == nil then
-        return nil
+        return 0
     end
-    return replacements_by_wave[key]
+    return augment_rolls.roll(wave_seed, key .. ":augment")
 end
 
-local function set_replacement_augment(actor, augment)
-    local key = wave_key_of(actor)
-    if key == nil then
+local function remember_defeat(actor)
+    if not is_champion(actor) then
         return
     end
-    replacements_by_wave[key] = augment
+    defeated_waves[wave_key_of(actor)] = true
 end
 
 return {
+    set_wave_seed = set_wave_seed,
     update_champions = update_champions,
     is_champion = is_champion,
     is_solo_champion = is_solo_champion,
-    replacement_augment_of = replacement_augment_of,
-    set_replacement_augment = set_replacement_augment,
+    augment_roll_of = augment_roll_of,
+    remember_defeat = remember_defeat,
 }

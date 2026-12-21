@@ -34,7 +34,6 @@ local TINY = 6
 local FROSTBITE = 7
 local VENOMOUS = 8
 local BURSTING = 9
-local DRAINING = 10
 local LEECHING = 11
 local SANGUINE = 13
 local VENGEFUL = 14
@@ -59,7 +58,6 @@ local AUGMENTS_BY_NAME = {
     frostbite = FROSTBITE,
     venomous = VENOMOUS,
     bursting = BURSTING,
-    draining = DRAINING,
     leeching = LEECHING,
     sanguine = SANGUINE,
     vengeful = VENGEFUL,
@@ -82,7 +80,6 @@ local COLORS = {
     [FROSTBITE] = { 0.3, 1.2, 1.99 },
     [VENOMOUS] = { 0.4, 1.0, 0.4 },
     [BURSTING] = { 0.8, 0.4, 1.0 },
-    [DRAINING] = { 0.3, 0.3, 1.2 },
     [LEECHING] = { 1.2, 0.3, 0.8 },
     [SANGUINE] = { 0.7, 0.1, 0.1 },
     [VENGEFUL] = { 1.8, 0.7, 0.1 },
@@ -104,7 +101,6 @@ local LABELS = {
     [FROSTBITE] = { text = "Frostbite", color = 0x80FFC050 },
     [VENOMOUS] = { text = "Venomous", color = 0x8050FF50 },
     [BURSTING] = { text = "Bursting", color = 0x80FF60C0 },
-    [DRAINING] = { text = "Draining", color = 0x80FF7070 },
     [LEECHING] = { text = "Leeching", color = 0x80B060FF },
     [SANGUINE] = { text = "Sanguine", color = 0x804040E0 },
     [VENGEFUL] = { text = "Vengeful", color = 0x802070FF },
@@ -135,8 +131,8 @@ local CHAMPION_HP_MULTIPLIER = 2
 local CHAMPION_DAMAGE_MULTIPLIER = 2.0
 local CHAMPION_GRAVITY_RESISTANCE = 0.04
 local CHAMPION_STOP_RESISTANCE = 0.0
+local CHAMPION_HIT_CAP_PART = 0.2
 local MIGHTY_DAMAGE_MULTIPLIER = 2.0
-local DRAINING_MP = 1
 local LEECHING_HEALED_PART = 1.0
 local SANGUINE_RANGE = 400.0
 local SANGUINE_HEALED_PART = 0.1
@@ -161,7 +157,13 @@ local RING_RADII = {
     [SANGUINE] = SANGUINE_RANGE,
 }
 
+local CHAMPION_AUGMENTS = {
+    FORTIFIED, MIGHTY, SWIFT, GHOSTLY, TINY, FROSTBITE, VENOMOUS, BURSTING,
+    LEECHING, SANGUINE, VENGEFUL, THORNS, BLINKING, STORMING, CHARGED, SCORCHING,
+}
+
 local augments_by_character = {}
+local champion_species = {}
 local triggers_started = false
 local frames_until_storm_strike = FRAMES_BETWEEN_STORM_STRIKES
 local frames_until_tempest_strike = FRAMES_BETWEEN_TEMPEST_STRIKES
@@ -178,8 +180,18 @@ local function set_enemy_augment(character_id, augment_name)
     return true, nil
 end
 
+local function allow_champion_species(character_id)
+    champion_species[character_id] = true
+end
+
+local function set_wave_seed(wave_seed)
+    augment_champions.set_wave_seed(wave_seed)
+end
+
 local function clear_enemy_augments()
     augments_by_character = {}
+    champion_species = {}
+    augment_champions.set_wave_seed(nil)
 end
 
 local function augment_of_character(character_id)
@@ -225,54 +237,40 @@ local function can_be_champion(actor)
     if not is_living_regular_enemy(actor) then
         return false
     end
-    return augment_of_character(kh1_lua_library.character_id_of(actor)) ~= NO_AUGMENT
+    return champion_species[kh1_lua_library.character_id_of(actor)] == true
 end
 
 local function needs_other_enemies(augment)
     return augment == SANGUINE or augment == BURSTING
 end
 
-local function solo_augment_choices()
-    local is_choice = {}
-    for character_id, augment in pairs(augments_by_character) do
-        if is_regular_character(character_id) and not needs_other_enemies(augment) then
-            is_choice[augment] = true
+local function augments_for_lone_champions()
+    local choices = {}
+    for _, augment in ipairs(CHAMPION_AUGMENTS) do
+        if not needs_other_enemies(augment) then
+            choices[#choices + 1] = augment
         end
     end
-    local choices = {}
-    for augment, _ in pairs(is_choice) do
-        choices[#choices + 1] = augment
-    end
-    table.sort(choices)
     return choices
 end
 
-local function replacement_augment_for(actor)
-    local replacement = augment_champions.replacement_augment_of(actor)
-    if replacement ~= nil then
-        return replacement
+local function champion_augment_of(actor)
+    local choices = CHAMPION_AUGMENTS
+    if augment_champions.is_solo_champion(actor) then
+        choices = augments_for_lone_champions()
     end
-    local choices = solo_augment_choices()
-    replacement = NO_AUGMENT
-    if #choices > 0 then
-        replacement = choices[math.random(#choices)]
-    end
-    augment_champions.set_replacement_augment(actor, replacement)
-    return replacement
+    local roll = augment_champions.augment_roll_of(actor)
+    return choices[roll % #choices + 1]
 end
 
 local function augment_of(actor)
-    local augment = augment_of_character(kh1_lua_library.character_id_of(actor))
-    if augment == NO_AUGMENT then
-        return NO_AUGMENT
+    if is_regular_enemy(actor) then
+        if not augment_champions.is_champion(actor) then
+            return NO_AUGMENT
+        end
+        return champion_augment_of(actor)
     end
-    if is_regular_enemy(actor) and not augment_champions.is_champion(actor) then
-        return NO_AUGMENT
-    end
-    if needs_other_enemies(augment) and augment_champions.is_solo_champion(actor) then
-        return replacement_augment_for(actor)
-    end
-    return augment
+    return augment_of_character(kh1_lua_library.character_id_of(actor))
 end
 
 local function for_each_other_enemy(defeated_enemy, action)
@@ -411,8 +409,6 @@ local function on_sora_hit(enemy, attack, hit_record)
         multiply_hit_damage(hit_record, MIGHTY_DAMAGE_MULTIPLIER)
     elseif augment == VENOMOUS then
         augment_poison.poison_sora()
-    elseif augment == DRAINING then
-        kh1_lua_library.drain_sora_mp(DRAINING_MP)
     elseif augment == LEECHING then
         heal_part_of_max_hp(enemy, LEECHING_HEALED_PART)
     elseif augment == SCORCHING then
@@ -427,6 +423,13 @@ local function on_enemy_hit(enemy, attack, hit_record)
     local damage = kh1_lua_library.hit_damage(hit_record)
     if damage <= 0 then
         return
+    end
+    if is_champion(enemy) then
+        local hit_cap = math.ceil(kh1_lua_library.max_hp_of(enemy) * CHAMPION_HIT_CAP_PART)
+        if damage > hit_cap then
+            damage = hit_cap
+            kh1_lua_library.set_hit_damage(hit_record, damage)
+        end
     end
     local augment = augment_of(enemy)
     if augment == WARDING and augment_ward.ward_protects(enemy) then
@@ -456,6 +459,7 @@ local function on_enemy_killed(enemy)
     if enemy == nil or enemy == 0 then
         return
     end
+    augment_champions.remember_defeat(enemy)
     if is_regular_enemy(enemy) and another_bursting_enemy_is_alive(enemy) then
         augment_poison.poison_sora()
     end
@@ -677,6 +681,8 @@ end
 
 return {
     set_enemy_augment = set_enemy_augment,
+    allow_champion_species = allow_champion_species,
+    set_wave_seed = set_wave_seed,
     clear_enemy_augments = clear_enemy_augments,
     start_enemy_augments = start_enemy_augments,
     update_enemy_augments = update_enemy_augments,

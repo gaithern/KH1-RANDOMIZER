@@ -1,7 +1,7 @@
 ---@diagnostic disable: undefined-global
 LUAGUI_NAME = "1fmRandoEnemyAugments"
 LUAGUI_AUTH = "Gicu"
-LUAGUI_DESC = "Gives each enemy type the augment the seed picked for it"
+LUAGUI_DESC = "Gives each Heartless wave a champion and each boss the augment the seed picked for it"
 
 local seed_vars = require("seed_vars")
 
@@ -10,9 +10,8 @@ local ERROR_LOG_INTERVAL_FRAMES = 600
 local enemy_augments = nil
 local error_count = 0
 
-local function give_seed_augments(seed_augments)
-    enemy_augments.clear_enemy_augments()
-    for character_id_text, augment_name in pairs(seed_augments) do
+local function give_boss_augments(boss_augments)
+    for character_id_text, augment_name in pairs(boss_augments) do
         local character_id = tonumber(character_id_text)
         if character_id == nil then
             ConsolePrint("[Enemy augments] not a character id: " .. tostring(character_id_text))
@@ -22,6 +21,23 @@ local function give_seed_augments(seed_augments)
                 ConsolePrint("[Enemy augments] " .. tostring(problem))
             end
         end
+    end
+end
+
+local function give_champions(wave_seed, champion_species)
+    enemy_augments.set_wave_seed(wave_seed)
+    for _, character_id in ipairs(champion_species) do
+        enemy_augments.allow_champion_species(character_id)
+    end
+end
+
+local function give_seed_augments(seed_augments)
+    enemy_augments.clear_enemy_augments()
+    if seed_augments["bosses"] ~= nil then
+        give_boss_augments(seed_augments["bosses"])
+    end
+    if seed_augments["wave_seed"] ~= nil and seed_augments["champion_species"] ~= nil then
+        give_champions(seed_augments["wave_seed"], seed_augments["champion_species"])
     end
 end
 
