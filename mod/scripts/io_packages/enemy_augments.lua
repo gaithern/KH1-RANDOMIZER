@@ -223,7 +223,13 @@ local function is_regular_enemy(actor)
 end
 
 local function is_champion(actor)
-    return is_regular_enemy(actor) and augment_champions.is_champion(actor)
+    if not is_regular_enemy(actor) then
+        return false
+    end
+    if champion_species[kh1_lua_library.character_id_of(actor)] ~= true then
+        return false
+    end
+    return augment_champions.is_champion(actor)
 end
 
 local function is_living_regular_enemy(actor)
@@ -233,11 +239,8 @@ local function is_living_regular_enemy(actor)
     return kh1_lua_library.hp_of(actor) > 0
 end
 
-local function can_be_champion(actor)
-    if not is_living_regular_enemy(actor) then
-        return false
-    end
-    return champion_species[kh1_lua_library.character_id_of(actor)] == true
+local function is_living_champion(actor)
+    return is_living_regular_enemy(actor) and is_champion(actor)
 end
 
 local function needs_other_enemies(augment)
@@ -256,7 +259,7 @@ end
 
 local function champion_augment_of(actor)
     local choices = CHAMPION_AUGMENTS
-    if augment_champions.is_solo_champion(actor) then
+    if augment_champions.is_lone_champion(actor) then
         choices = augments_for_lone_champions()
     end
     local roll = augment_champions.augment_roll_of(actor)
@@ -265,7 +268,7 @@ end
 
 local function augment_of(actor)
     if is_regular_enemy(actor) then
-        if not augment_champions.is_champion(actor) then
+        if not is_champion(actor) then
             return NO_AUGMENT
         end
         return champion_augment_of(actor)
@@ -296,6 +299,9 @@ end
 
 local function apply_stats_once(actor, augment)
     if kh1_lua_library.max_hp_of(actor) <= 0 then
+        return
+    end
+    if kh1_lua_library.hp_of(actor) <= 0 then
         return
     end
     local tag = kh1_lua_library.actor_tag_of(actor)
@@ -459,7 +465,6 @@ local function on_enemy_killed(enemy)
     if enemy == nil or enemy == 0 then
         return
     end
-    augment_champions.remember_defeat(enemy)
     if is_regular_enemy(enemy) and another_bursting_enemy_is_alive(enemy) then
         augment_poison.poison_sora()
     end
@@ -601,7 +606,7 @@ local function show_range_ring(actor, augment)
 end
 
 local function update_enemies()
-    augment_champions.update_champions(can_be_champion, is_living_regular_enemy)
+    augment_champions.update_champions(is_living_regular_enemy, is_living_champion)
     augment_blink.update_blinks()
     local sora_is_near_frostbite = false
     local storming_enemy = 0
