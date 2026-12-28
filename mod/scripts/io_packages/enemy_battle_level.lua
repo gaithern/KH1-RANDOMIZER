@@ -1,17 +1,19 @@
 ---@diagnostic disable: undefined-global
 local kh1_lua_library = require("kh1_lua_library")
-local tough_enemies = require("tough_enemies")
+local original_enemy_levels = require("original_enemy_levels")
 local WORLDS = require("modules.world_ids")
+local ROOMS = require("modules.room_ids")
 local ENEMIES = require("modules.enemy_files")
+local CHARACTERS = require("modules.character_ids")
 
-local FIRST_FINAL_FIGHT_ROOM = 31
+local FIRST_FINAL_FIGHT_ROOM = ROOMS.END_OF_THE_WORLD.ROOM_30
 
 local LOWEST_LEVEL = 1
 local HIGHEST_NORMAL_LEVEL = 19
 
-local PRELIMINARIES_ROOM = 3
-local CUPS_ROOM = 6
-local ARENA_ROOM = 7
+local PRELIMINARIES_ROOM = ROOMS.OLYMPUS_COLISEUM.COLISEUM_PRELIMINARIES
+local CUPS_ROOM = ROOMS.OLYMPUS_COLISEUM.COLISEUM_CUPS
+local ARENA_ROOM = ROOMS.OLYMPUS_COLISEUM.COLISEUM_ARENA
 
 local PHIL_CUP = "phil_cup"
 local PEGASUS_CUP = "pegasus_cup"
@@ -36,6 +38,8 @@ local PRELIMINARIES_CUP_SETS = {
 }
 
 local PEGASUS_CUP_SET = 0x0
+
+local THIRD_RABBIT_HOLE_FIGHT_SET = 0x10
 
 local function get_current_cup()
     if kh1_lua_library.get_world() ~= WORLDS.OLYMPUS_COLISEUM then
@@ -62,6 +66,33 @@ local function is_final_fight()
     return kh1_lua_library.get_room() >= FIRST_FINAL_FIGHT_ROOM
 end
 
+local function is_third_rabbit_hole_fight()
+    if kh1_lua_library.get_world() ~= WORLDS.WONDERLAND then
+        return false
+    end
+    if kh1_lua_library.get_room() ~= ROOMS.WONDERLAND.RABBIT_HOLE then
+        return false
+    end
+    return kh1_lua_library.get_set_number() == THIRD_RABBIT_HOLE_FIGHT_SET
+end
+
+local function get_vanilla_level(bd_name, own_level, character_id, normal_level)
+    if bd_name == ENEMIES.GLUT then
+        return own_level
+    end
+    if character_id == CHARACTERS.SHADOW then
+        return normal_level
+    end
+    local original_level = original_enemy_levels[character_id]
+    if original_level ~= nil then
+        return original_level
+    end
+    if bd_name == ENEMIES.SHADOW then
+        return normal_level
+    end
+    return own_level
+end
+
 local function limit_level(level)
     if level < LOWEST_LEVEL then
         return LOWEST_LEVEL
@@ -72,7 +103,7 @@ local function limit_level(level)
     return level
 end
 
-local function get_level(bd_name, own_level, world_levels)
+local function get_level(bd_name, own_level, character_id, world_levels)
     if is_final_fight() then
         return nil
     end
@@ -89,11 +120,12 @@ local function get_level(bd_name, own_level, world_levels)
     if place == nil then
         return nil
     end
-    local level = place.level
-    if tough_enemies.is_tough_for_room(bd_name, world, kh1_lua_library.get_room()) then
-        level = level + own_level - place.normal_level
+    if is_third_rabbit_hole_fight() then
+        return limit_level(place.level)
     end
-    return limit_level(level)
+    local vanilla_level = get_vanilla_level(bd_name, own_level, character_id, place.normal_level)
+    local level_change = place.level - place.normal_level
+    return limit_level(vanilla_level + level_change)
 end
 
 return {

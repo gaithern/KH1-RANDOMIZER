@@ -40,12 +40,12 @@ local function install()
     local enemy_battle_level = require("enemy_battle_level")
     local world_levels = seed_vars["world_levels"]
 
-    local function change_stats(bd_name, page, read_page)
+    local function change_stats(bd_name, page, read_page, character_id)
         if not enemy_scaling.is_scaled(bd_name) then
             return nil
         end
         local own_level = enemy_scaling.get_own_level(bd_name, page, read_page)
-        local level = enemy_battle_level.get_level(bd_name, own_level, world_levels)
+        local level = enemy_battle_level.get_level(bd_name, own_level, character_id, world_levels)
         if level == nil then
             return nil
         end
