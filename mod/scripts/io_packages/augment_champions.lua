@@ -3,7 +3,7 @@
 local kh1_lua_library = require("kh1_lua_library")
 local augment_rolls = require("augment_rolls")
 
-local CHAMPION_CHANCE_PERCENT = 20
+local CHAMPION_CHANCE_PERCENT = 5
 
 local wave_seed = nil
 local decisions_by_record = {}
