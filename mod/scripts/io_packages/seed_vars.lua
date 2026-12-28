@@ -13,6 +13,7 @@ local names = {
     "spell_effectiveness",
     "sora_level_ups",
     "party_level_ups",
+    "world_levels",
 }
 
 local function load_json_dir(dir_path)
