@@ -81,6 +81,7 @@ Each JSON file included with the seed is served unchanged at an endpoint of the 
 | `/settings` | `settings.json` |
 | `/spell_effectiveness` | `spell_effectiveness.json` |
 | `/weapon_stats` | `weapon_stats.json` |
+| `/world_levels` | `world_levels.json` |
 
 `/items` and `/locations` are the apworld's full catalogs, keyed by ID:
 

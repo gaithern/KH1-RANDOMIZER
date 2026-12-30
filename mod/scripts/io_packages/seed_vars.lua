@@ -15,6 +15,7 @@ local names = {
     "party_level_ups",
     "enemy_swaps",
     "boss_swaps",
+    "world_levels",
 }
 
 local function load_json_dir(dir_path)

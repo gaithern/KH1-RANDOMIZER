@@ -20,6 +20,7 @@ local SEED_FILES = {
     "settings",
     "spell_effectiveness",
     "weapon_stats",
+    "world_levels",
 }
 
 local enabled = false
