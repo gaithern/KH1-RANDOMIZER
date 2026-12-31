@@ -41,6 +41,16 @@ local PEGASUS_CUP_SET = 0x0
 
 local THIRD_RABBIT_HOLE_FIGHT_SET = 0x10
 
+local SPARE_ENEMIES = {
+    [CHARACTERS.SCREWDIVER] = true,
+    [CHARACTERS.SEA_NEON] = true,
+}
+
+local HOME_WORLDS_OF_SPARE_ENEMIES = {
+    [WORLDS.ATLANTICA] = true,
+    [WORLDS.END_OF_THE_WORLD] = true,
+}
+
 local function get_current_cup()
     if kh1_lua_library.get_world() ~= WORLDS.OLYMPUS_COLISEUM then
         return nil
@@ -76,11 +86,18 @@ local function is_third_rabbit_hole_fight()
     return kh1_lua_library.get_set_number() == THIRD_RABBIT_HOLE_FIGHT_SET
 end
 
+local function came_with_another_enemy(character_id)
+    if not SPARE_ENEMIES[character_id] then
+        return false
+    end
+    return HOME_WORLDS_OF_SPARE_ENEMIES[kh1_lua_library.get_world()] == nil
+end
+
 local function get_vanilla_level(bd_name, own_level, character_id, normal_level)
     if bd_name == ENEMIES.GLUT then
         return own_level
     end
-    if character_id == CHARACTERS.SHADOW then
+    if character_id == CHARACTERS.SHADOW or came_with_another_enemy(character_id) then
         return normal_level
     end
     local original_level = original_enemy_levels[character_id]
@@ -93,6 +110,39 @@ local function get_vanilla_level(bd_name, own_level, character_id, normal_level)
     return own_level
 end
 
+local function get_normal_level_here(world_levels)
+    local cup = get_current_cup()
+    if cup ~= nil then
+        return world_levels[cup].normal_level
+    end
+    local place = world_levels[tostring(kh1_lua_library.get_world())]
+    if place == nil then
+        return nil
+    end
+    return place.normal_level
+end
+
+local function get_level_in_normal_worlds(bd_name, own_level, character_id, world_levels)
+    if is_final_fight() then
+        return nil
+    end
+    if character_id == nil then
+        return nil
+    end
+    if bd_name == ENEMIES.SHADOW and character_id == CHARACTERS.SHADOW then
+        return nil
+    end
+    local normal_level = get_normal_level_here(world_levels)
+    if normal_level == nil then
+        return nil
+    end
+    local level = get_vanilla_level(bd_name, own_level, character_id, normal_level)
+    if level == own_level then
+        return nil
+    end
+    return level
+end
+
 local function limit_level(level)
     if level < LOWEST_LEVEL then
         return LOWEST_LEVEL
@@ -103,7 +153,7 @@ local function limit_level(level)
     return level
 end
 
-local function get_level(bd_name, own_level, character_id, world_levels)
+local function get_level_in_scaled_worlds(bd_name, own_level, character_id, world_levels)
     if is_final_fight() then
         return nil
     end
@@ -128,6 +178,25 @@ local function get_level(bd_name, own_level, character_id, world_levels)
     return limit_level(vanilla_level + level_change)
 end
 
+local function get_level(bd_name, own_level, character_id, world_levels, worlds_are_scaled)
+    if worlds_are_scaled then
+        return get_level_in_scaled_worlds(bd_name, own_level, character_id, world_levels)
+    end
+    return get_level_in_normal_worlds(bd_name, own_level, character_id, world_levels)
+end
+
+local function get_level_of_replaced_boss(boss, world_levels, worlds_are_scaled)
+    if not worlds_are_scaled then
+        return boss.level
+    end
+    local level = get_level_in_scaled_worlds(boss.bd_name, boss.level, boss.character_id, world_levels)
+    if level == nil then
+        return boss.level
+    end
+    return level
+end
+
 return {
     get_level = get_level,
+    get_level_of_replaced_boss = get_level_of_replaced_boss,
 }

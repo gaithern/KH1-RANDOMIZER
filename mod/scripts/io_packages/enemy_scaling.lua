@@ -45,6 +45,7 @@ local SCALED_HEARTLESS = {
     [ENEMIES.WYVERN] = true,
     [ENEMIES.ANGEL_STAR] = true,
     [ENEMIES.DEFENDER] = true,
+    [ENEMIES.BIT_SNIPER] = true,
 }
 
 local SCALED_BOSSES = {
@@ -93,7 +94,6 @@ local SCALED_BOSSES = {
     [ENEMIES.SABOR] = true,
     [ENEMIES.CLAYTON] = true,
     [ENEMIES.STEALTH_SNEAK] = true,
-    [ENEMIES.BIT_SNIPER] = true,
     [ENEMIES.WORLD_OF_CHAOS_ARTILLERY_1] = true,
     [ENEMIES.WORLD_OF_CHAOS_ARTILLERY_2] = true,
     [ENEMIES.WORLD_OF_CHAOS_FACE] = true,
@@ -106,6 +106,12 @@ local SCALED_BOSSES = {
     [ENEMIES.UNKNOWN] = true,
     [ENEMIES.ICE_TITAN] = true,
     [ENEMIES.PHANTOM] = true,
+}
+
+local ISLAND_CHILDREN = {
+    [ENEMIES.TIDUS] = true,
+    [ENEMIES.SELPHIE] = true,
+    [ENEMIES.WAKKA] = true,
 }
 
 local function round_to_at_least_one(value)
@@ -199,8 +205,12 @@ local function scaled_heartless_stats(level, read_page)
     return stats_between_pages(home_stats, read_page(1), level)
 end
 
+local function is_converted_boss(home_stats)
+    return home_stats.hp >= BOSS_LOWEST_HP and home_stats.max_damage_taken <= BOSS_HIGHEST_DAMAGE_CAP
+end
+
 local function scaled_converted_enemy_stats(home_stats, level)
-    if home_stats.hp >= BOSS_LOWEST_HP and home_stats.max_damage_taken <= BOSS_HIGHEST_DAMAGE_CAP then
+    if is_converted_boss(home_stats) then
         return scaled_boss_stats(home_stats, level)
     end
     return stats_from_growth(home_stats, level, HEARTLESS_HP_GROWTH)
@@ -211,6 +221,13 @@ local function is_scaled(bd_name)
         return true
     end
     return SCALED_BOSSES[bd_name] ~= nil or SCALED_HEARTLESS[bd_name] ~= nil
+end
+
+local function is_boss(bd_name, page, read_page)
+    if bd_name == nil then
+        return is_converted_boss(read_page(page))
+    end
+    return SCALED_BOSSES[bd_name] ~= nil or ISLAND_CHILDREN[bd_name] ~= nil
 end
 
 local function get_own_level(bd_name, page, read_page)
@@ -226,7 +243,7 @@ local function scaled_stats(bd_name, page, level, read_page)
         stats = scaled_converted_enemy_stats(read_page(page), level)
     elseif bd_name == ENEMIES.SHADOW then
         stats = scaled_shadow_stats(level, read_page)
-    elseif SCALED_BOSSES[bd_name] ~= nil then
+    elseif is_boss(bd_name, page, read_page) then
         stats = scaled_boss_stats(read_page(page), level)
     else
         stats = scaled_heartless_stats(level, read_page)
@@ -238,6 +255,7 @@ end
 
 return {
     is_scaled = is_scaled,
+    is_boss = is_boss,
     get_own_level = get_own_level,
     scaled_stats = scaled_stats,
 }
